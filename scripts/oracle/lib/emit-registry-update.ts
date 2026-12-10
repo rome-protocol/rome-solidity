@@ -65,7 +65,8 @@ export interface RegistryOracleFile {
     address: string;
     implementation: string;
   };
-  // Atlas book (schema: oracle.schema.json). Type only; the emitter does not generate it.
+  // Atlas book (schema: oracle.schema.json). The emitter does not generate it;
+  // an existing block and existing "atlas" feeds are carried over unchanged.
   atlasBook?: {
     address: string;
     implementation: string;
@@ -144,7 +145,7 @@ export function emitRegistryUpdate(input: EmitInput): EmitOutput {
   };
 }
 
-function buildOracle({ deployments }: EmitInput): RegistryOracleFile {
+function buildOracle({ deployments, oracle: prior }: EmitInput): RegistryOracleFile {
   const og = deployments.OracleGatewayV2;
   const feeds: RegistryOracleFile["feeds"] = {};
 
@@ -192,6 +193,11 @@ function buildOracle({ deployments }: EmitInput): RegistryOracleFile {
       underlyingAccount: f.pubkey,
     };
   }
+  // Atlas feeds are not generated here. Carry over the ones already in the
+  // existing oracle.json so a regeneration does not drop them.
+  for (const [key, feed] of Object.entries(prior.feeds ?? {})) {
+    if (feed.source === "atlas") feeds[key] = { ...feed };
+  }
 
   return {
     factory: og.OracleAdapterFactory,
@@ -201,6 +207,7 @@ function buildOracle({ deployments }: EmitInput): RegistryOracleFile {
         implementation: deployments.PriceBook.implementation,
       },
     }),
+    ...(prior.atlasBook && { atlasBook: { ...prior.atlasBook } }),
     feeds,
   };
 }

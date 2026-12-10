@@ -621,3 +621,74 @@ describe("RegistryOracleFile feed sources", () => {
     expect(file.feeds["ETH/USD-ATLAS"].source).toBe("atlas");
   });
 });
+
+describe("emitRegistryUpdate — existing atlas entries", () => {
+  const atlasOracle: RegistryOracleFile = {
+    factory: "0x0000000000000000000000000000000000000001",
+    atlasBook: {
+      address: "0xfc20cff825b76d97eeb5c3b2f5b0a1a34e6381b1",
+      implementation: "0x0b97657ddb31c6e0bc21d826e85a8b7663ef5585",
+      owner: "0xBf90D529749e1566ddD56429E626d832C8f36e22",
+      status: "live",
+    },
+    feeds: {
+      "BTC/USD-ATLAS": {
+        address: "0xBCc154Fe5727121488a24D5b375EBd8A21D4DE79",
+        source: "atlas",
+        feedId: "0x00000272",
+        maxStaleness: 3600,
+        status: "live",
+      },
+      "ETH/USD-ATLAS": {
+        address: "0x0000000000000000000000000000000000000002",
+        source: "atlas",
+        feedId: "0x0000027b",
+        maxStaleness: 3600,
+        status: "live",
+      },
+      "SOL/USD": {
+        address: "0x0000000000000000000000000000000000000009",
+        source: "pyth",
+        underlyingAccount: "stale-entry-is-regenerated",
+      },
+    },
+  };
+
+  const emit = (oracle: RegistryOracleFile) =>
+    emitRegistryUpdate({
+      deployments: HADRIAN_DEPLOYMENTS,
+      oracle,
+      contracts: EMPTY_CONTRACTS,
+      options: META,
+    }).oracle;
+
+  it("keeps the atlasBook block unchanged", () => {
+    expect(emit(atlasOracle).atlasBook).toEqual(atlasOracle.atlasBook);
+  });
+
+  it("keeps every <PAIR>-ATLAS feed unchanged, serialised identically", () => {
+    const out = emit(atlasOracle);
+    for (const key of ["BTC/USD-ATLAS", "ETH/USD-ATLAS"]) {
+      expect(JSON.stringify(out.feeds[key])).toBe(JSON.stringify(atlasOracle.feeds[key]));
+    }
+  });
+
+  it("still regenerates the non-atlas feeds from the deployments file", () => {
+    const out = emit(atlasOracle);
+    expect(out.feeds["SOL/USD"].underlyingAccount).toBe(
+      "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+    );
+  });
+
+  it("emits no atlas entries when the existing file has none (back-compat)", () => {
+    const out = emit(EMPTY_ORACLE);
+    expect(out.atlasBook).toBeUndefined();
+    expect(Object.values(out.feeds).some((f) => f.source === "atlas")).toBe(false);
+  });
+
+  it("does not mutate the input oracle", () => {
+    const before = JSON.stringify(atlasOracle);
+    emit(atlasOracle);
+    expect(JSON.stringify(atlasOracle)).toBe(before);
+  });
+});
