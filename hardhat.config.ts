@@ -26,6 +26,26 @@ const sourcifyApiUrl =
   process.env.SOURCIFY_API_URL ||
   ((net === undefined ? undefined : sourcifyUrls.networks[net]) ?? sourcifyUrls.default);
 
+const compilerSettings = {
+  optimizer: { enabled: true, runs: 200 },
+  viaIR: true,
+};
+
+// The issuer examples target Rome's Shanghai EVM; every other file keeps the
+// compiler's default target.
+const shanghai = {
+  version: "0.8.28",
+  settings: { ...compilerSettings, evmVersion: "shanghai" },
+};
+
+const solidityProfile = {
+  compilers: [{ version: "0.8.28", settings: compilerSettings }],
+  overrides: {
+    "contracts/examples/issuer/IssuanceGateway.sol": shanghai,
+    "contracts/examples/issuer/SolanaController.sol": shanghai,
+  },
+};
+
 export default defineConfig({
   plugins: [hardhatToolboxViemPlugin],
 
@@ -44,20 +64,8 @@ export default defineConfig({
   },
   solidity: {
     profiles: {
-      default: {
-        version: "0.8.28",
-        settings: {
-          optimizer: { enabled: true, runs: 200 },
-          viaIR: true,
-        },
-      },
-      production: {
-        version: "0.8.28",
-        settings: {
-          optimizer: { enabled: true, runs: 200 },
-          viaIR: true,
-        },
-      },
+      default: solidityProfile,
+      production: solidityProfile,
     },
   },
   networks: {
