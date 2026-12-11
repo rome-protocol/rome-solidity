@@ -62,7 +62,8 @@ jobs:
             tests/activation/*.test.ts \
             tests/verify/*.test.ts \
             tests/RomeEvmAccount.test.ts \
-            tests/mpl_token_metadata/*.test.ts
+            tests/mpl_token_metadata/*.test.ts \
+            tests/examples/*.test.ts
       # `tests/erc20spl/*.test.ts` and `tests/activation/*.test.ts` are the
       # hermetic halves of the Test Selection Guide rows for these two
       # families (CLAUDE.md) — every file in both globs deploys against
