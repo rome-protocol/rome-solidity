@@ -31,8 +31,8 @@ const compilerSettings = {
   viaIR: true,
 };
 
-// The issuer examples target Rome's Shanghai EVM; every other file keeps the
-// compiler's default target.
+// The issuer examples compile for Shanghai, the target they were tested on;
+// every other file keeps the compiler's default target.
 const shanghai = {
   version: "0.8.28",
   settings: { ...compilerSettings, evmVersion: "shanghai" },

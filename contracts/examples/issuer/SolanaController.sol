@@ -26,8 +26,8 @@ import {
 /// In order: ops 6, 7, 8, 11 keep the last nonce applied per holder and ops 9, 10 one for the token; a message with an older nonce than the last applied for its target reverts `StaleMessage`.
 /// A message the issuer sent earlier, claimed later, can therefore never undo a newer freeze, thaw, pause or recovery. Op 5 adds supply only and is not ordered.
 /// The newest message for a target wins: claiming it first voids the older unclaimed ones (a thaw claimed first voids a pending recover; a voided thaw + mint leaves its lock as surplus the issuer must reissue).
-/// To cancel a stuck thaw + mint to a NEW holder: the holder creates its own token account (born frozen, so a freeze could not void anything), then an op 8 thaw with a newer nonce voids the stuck message, then reissue with `thaw = false`
-/// (after the thaw the account is no longer frozen, so a thaw reissue would fail, and anyone can create the holder's token account). The issuer checks `processed(n) == false && lastApplied[holder] > n` first;
+/// To cancel a stuck thaw + mint to a NEW holder: the holder's token account is created (anyone can create it; it is born frozen, so a freeze could not void anything), then an op 8 thaw with a newer nonce voids the stuck message,
+/// then reissue with `thaw = false` (after the thaw the account is no longer frozen, so a thaw reissue would fail). The issuer checks `processed(n) == false && lastApplied[holder] > n` first;
 /// until then the holder could empty and close its account and claim the stuck op 6 on a new (frozen) account. Op 5 is never voided: check `processed(n)` before any reissue and never route around a pending op 5 or op 6.
 /// The mint is set once by `useMint`, which reads it from Solana and refuses unless it is owned by the token program, initialized, at this contract's decimals, at supply 0, with this PDA as mint authority and as freeze authority.
 /// The extensions are not parsed here: the mint requirements the code cannot see (no foreign MintCloseAuthority, among others) are listed in the issuer how-to, and the issuer checks them before `useMint`.
