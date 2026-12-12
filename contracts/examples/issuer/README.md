@@ -9,4 +9,8 @@ Two contracts that let an Ethereum issuer run a Token-2022 token on Solana throu
 
 These are unaudited examples to adapt. Do not deploy them as they are. The how-to explains each step, what your own contracts must do, and the mint requirements the code cannot check: [docs.rome.builders/apps-on-rome/solgate/issuers](https://docs.rome.builders/apps-on-rome/solgate/issuers).
 
+## Deploying the Solana Controller
+
+Deploy `SolanaController` through the Rome CREATE2 deployer, not with a plain contract creation. The deployer is a deterministic deployment proxy: one transaction to it, whose call data is the 32-byte salt, then the creation code, then the ABI-encoded constructor arguments (`bridge`, `originNetwork`, `originAddress`, `tokenProgram`, `mintDecimals`, `owner`). The owner is an argument, so it is the address you name, not the deployer. The salt is `keccak256(abi.encodePacked(originNetwork, originAddress))`. The new contract lands at `keccak256(0xff ++ deployer ++ salt ++ keccak256(creation code ++ arguments))[12..32]`: compute it before you send, then read back its code, `BRIDGE`, `ORIGIN_NETWORK`, `ORIGIN_ADDRESS` and `OWNER`. The same deploy sent again is refused. The deployer's address on each network is listed here once it is live.
+
 Tests: `npx hardhat test nodejs tests/examples/issuer.test.ts`.

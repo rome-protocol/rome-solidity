@@ -5,7 +5,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import hardhat from "hardhat";
-import { encodeAbiParameters, keccak256, toHex, concatHex } from "viem";
+import { encodeAbiParameters, encodePacked, getContractAddress, keccak256, toHex, concatHex } from "viem";
 
 const HELPER = "0xff00000000000000000000000000000000000009" as const;
 const CPI = "0xff00000000000000000000000000000000000008" as const;
@@ -19,6 +19,12 @@ const HOLDER = ("0x" + "44".repeat(32)) as `0x${string}`;
 const OTHER_HOLDER = ("0x" + "55".repeat(32)) as `0x${string}`;
 const ADDR = (n: number) => ("0x" + n.toString(16).padStart(40, "0")) as `0x${string}`;
 const pad32 = (a: `0x${string}`) => ("0x" + a.slice(2).padStart(64, "0")) as `0x${string}`;
+
+/// The CREATE2 deployer used on Rome: Arachnid's deterministic-deployment-proxy. The test deploys the same init code on the Hardhat network as a stand-in.
+/// Call data: a 32-byte salt, then the init code. It runs CREATE2 with the call value, reverts when that fails, and returns the new address as 20 raw bytes.
+const DEPLOYER_INIT_CODE =
+  "0x604580600e600039806000f350fe7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3" as const;
+const DEPLOYER_RUNTIME_KECCAK = "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989";
 
 const OP = { MINT: 5, THAW_MINT: 6, FREEZE: 7, THAW: 8, PAUSE: 9, RESUME: 10, RECOVER: 11 };
 
@@ -186,7 +192,7 @@ describe("issuer examples", () => {
       await cpi.write.reset();
       await helper.write.reset();
       bridge = await viem.deployContract("MockIssuerBridge");
-      controller = await viem.deployContract("SolanaController", [bridge.address, SOURCE_NETWORK, GATEWAY, TOKEN_PROGRAM, 6]);
+      controller = await viem.deployContract("SolanaController", [bridge.address, SOURCE_NETWORK, GATEWAY, TOKEN_PROGRAM, 6, deployer]);
       self = pad32(controller.address);
       await cpi.write.setAccount([MINT, TOKEN_PROGRAM, mintData(self, 0n, 6)]);
     });
@@ -282,6 +288,88 @@ describe("issuer examples", () => {
         assert.equal(destination.toLowerCase(), GATEWAY);
         assert.equal(data, returnMessage(ADDR(1), 7n, 1n));
       });
+    });
+  });
+
+  describe("SolanaController through a CREATE2 deployer", () => {
+    let create2: `0x${string}`;
+    let bridge: any;
+    let controllerArtifact: any;
+    const GATEWAY = ADDR(0x6a7e);
+    const SALT = keccak256(encodePacked(["uint32", "address"], [SOURCE_NETWORK, GATEWAY]));
+    const OWNER_A = ADDR(0xa11ce);
+    const OWNER_B = ADDR(0xb0b);
+
+    const initCode = (owner: `0x${string}`) =>
+      concatHex([
+        controllerArtifact.bytecode,
+        encodeAbiParameters(
+          [{ type: "address" }, { type: "uint32" }, { type: "address" }, { type: "bytes32" }, { type: "uint8" }, { type: "address" }],
+          [bridge.address, SOURCE_NETWORK, GATEWAY, TOKEN_PROGRAM, 6, owner],
+        ),
+      ]);
+    const predicted = (owner: `0x${string}`) =>
+      getContractAddress({ opcode: "CREATE2", from: create2, salt: SALT, bytecode: initCode(owner) });
+    const callData = (owner: `0x${string}`) => concatHex([SALT, initCode(owner)]);
+    const codeAt = async (a: `0x${string}`) => (await (await viem.getPublicClient()).getCode({ address: a })) ?? "0x";
+    const deployThrough = async (owner: `0x${string}`) => {
+      const wallet = (await viem.getWalletClients())[0];
+      const hash = await wallet.sendTransaction({ to: create2, data: callData(owner), gas: 12_000_000n });
+      const receipt = await (await viem.getPublicClient()).waitForTransactionReceipt({ hash });
+      assert.equal(receipt.status, "success");
+    };
+
+    before(async () => {
+      controllerArtifact = await hardhat.artifacts.readArtifact("SolanaController");
+      const wallet = (await viem.getWalletClients())[0];
+      const hash = await wallet.sendTransaction({ data: DEPLOYER_INIT_CODE });
+      const receipt = await (await viem.getPublicClient()).waitForTransactionReceipt({ hash });
+      create2 = receipt.contractAddress as `0x${string}`;
+      assert.equal(keccak256(await codeAt(create2)), DEPLOYER_RUNTIME_KECCAK, "the stand-in is the deployer's runtime");
+    });
+
+    beforeEach(async () => {
+      bridge = await viem.deployContract("MockIssuerBridge");
+    });
+
+    it("lands at the CREATE2 address of the deployer, the salt and the init code", async () => {
+      const want = predicted(OWNER_A);
+      assert.equal(await codeAt(want), "0x");
+      const ret = await (await viem.getPublicClient()).call({ to: create2, data: callData(OWNER_A) });
+      assert.equal(ret.data, want.toLowerCase(), "the deployer returns the address as 20 raw bytes");
+      await deployThrough(OWNER_A);
+      assert.notEqual(await codeAt(want), "0x");
+      const controller = await viem.getContractAt("SolanaController", want);
+      assert.equal((await controller.read.BRIDGE()).toLowerCase(), bridge.address.toLowerCase());
+      assert.equal((await controller.read.ORIGIN_ADDRESS()).toLowerCase(), GATEWAY);
+      assert.equal(await controller.read.ORIGIN_NETWORK(), SOURCE_NETWORK);
+    });
+
+    it("has the owner it was given, not the deployer", async () => {
+      await deployThrough(OWNER_B);
+      const controller = await viem.getContractAt("SolanaController", predicted(OWNER_B));
+      assert.equal((await controller.read.OWNER()).toLowerCase(), OWNER_B);
+      assert.notEqual((await controller.read.OWNER()).toLowerCase(), create2.toLowerCase());
+      await reverts(controller.write.fund([1n]), "NotOwner");
+    });
+
+    it("refuses the same deploy again", async () => {
+      const wallet = (await viem.getWalletClients())[0];
+      const salt = keccak256(toHex("again"));
+      const data = concatHex([salt, initCode(OWNER_A)]);
+      await wallet.sendTransaction({ to: create2, data, gas: 12_000_000n });
+      await assert.rejects(wallet.sendTransaction({ to: create2, data, gas: 12_000_000n }));
+    });
+
+    it("gives another address for another owner", async () => {
+      assert.notEqual(predicted(OWNER_A), predicted(OWNER_B));
+    });
+
+    it("refuses a zero owner", async () => {
+      await reverts(
+        viem.deployContract("SolanaController", [bridge.address, SOURCE_NETWORK, GATEWAY, TOKEN_PROGRAM, 6, ADDR(0)]),
+        "ZeroOwner",
+      );
     });
   });
 });
