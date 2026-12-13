@@ -31,7 +31,7 @@ import {ATA_PROGRAM, ISenderBridge, IMirrorHelper, IMirrorCpiRead} from "./Mirro
 ///    The token's freeze authority must stay set while returns are possible, and its pause authority must never be removed while the mint is paused; otherwise releases wait for good.
 ///  7 Only Rome's Helper and read primitives (never the cached ones), no loops, no assembly: every call and claim stays inside one Solana transaction.
 /// Keep the escrow at least the ERC-20 supply divided by the scale, plus anything owed; nothing in the code enforces it (the issuer reissues only what a recovery burned).
-/// Besides the owner's reissue, the token's own authorities reach the escrow: its permanent delegate can move or burn from it, its freeze and pause authorities can stop it; while it is short, releases are paid in arrival order.
+/// Besides the owner's reissue, the token's own authorities reach the escrow: its permanent delegate can move or burn from it, its freeze and pause authorities can stop it; while it is short, a release that fits is paid and one that does not waits (there is no queue).
 /// Unaudited example: adapt it to your token and review it before any real use.
 contract SolanaIssuanceGateway {
     uint8 public constant OP_MINT_TO = 5;
