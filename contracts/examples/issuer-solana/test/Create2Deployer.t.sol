@@ -58,14 +58,20 @@ contract Create2DeployerTest {
     }
 
     function test_OnlyTheNamedOwnerCanCallAnOwnerFunction() public {
+        address sender = address(0x5E4D); // the account that sends the deploy: it is both the caller and the origin of the transaction
+        vm.prank(sender, sender);
         _deploy(MINT, OWNER_KEY);
         SolanaIssuanceGateway g = SolanaIssuanceGateway(_predicted(MINT, OWNER_KEY));
         vm.prank(DEPLOYER);
         vm.expectRevert(SolanaIssuanceGateway.NotOwner.selector);
         g.setReceiver(address(0xC0DE));
-        vm.expectRevert(SolanaIssuanceGateway.NotOwner.selector); // the account that sent the deploy
+        vm.prank(sender, sender);
+        vm.expectRevert(SolanaIssuanceGateway.NotOwner.selector);
         g.setReceiver(address(0xC0DE));
         require(g.receiver() == address(0), "nothing was set");
+        vm.prank(g.OWNER());
+        g.setReceiver(address(0xC0DE));
+        require(g.receiver() == address(0xC0DE), "the named owner can make the call");
     }
 
     function test_TheSameDeployAgainIsRefused() public {

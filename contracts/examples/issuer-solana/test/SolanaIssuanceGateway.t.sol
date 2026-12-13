@@ -671,11 +671,12 @@ contract SolanaIssuanceGatewayTest {
 
     /// Reissue locks nothing and is not capped: with the escrow born frozen and never thawed, and nothing ever locked, a reissue still sends a mint message.
     function test_ReissueSendsWithABornFrozenEmptyEscrow() public {
+        g = new SolanaIssuanceGateway(address(bridge), 7, OWNER_KEY); // a network that is not the default value
         _readyDefaultFrozenUnfunded();
         vm.prank(owner);
         g.reissue(H1, 1_000_000, "", true);
         _assert(g.sent() == 1 && bridge.sends() == 1 && cpi.bal(g.escrow()) == 0 && cpi.acctState(g.escrow()) == 2, "a mint message went out with an empty frozen escrow");
-        _assert(bridge.networks(0) == ETH && bridge.tos(0) == CTRL, "sent to the Controller on Ethereum");
+        _assert(bridge.networks(0) == 7 && bridge.tos(0) == CTRL, "sent to the Controller on the Gateway's Ethereum network");
         (uint8 op, uint64 amount, address holder, bytes memory ref, uint64 nonce) = abi.decode(bridge.datas(0), (uint8, uint64, address, bytes, uint64));
         _assert(op == 6 && holder == H1 && amount == 1_000_000 && ref.length == 0 && nonce == 1, "the message is a thaw-and-mint of the amount to the holder, number 1");
     }
