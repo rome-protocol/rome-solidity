@@ -1,4 +1,4 @@
-# Issuer example contracts: a Solana token controlled from Ethereum
+# Control a Solana token on Ethereum from Solana
 
 Three contracts that let a Solana issuer keep control of its token on Ethereum through the bridge.
 
@@ -20,11 +20,20 @@ The deployer is at the same address on Hadrian and on Rubicon: `0x074de773b42d92
 
 1. Deploy the Gateway as above.
 2. Call `useMint(mint)` from the owner. It reads the token from Solana, refuses what the Gateway cannot carry, and creates the escrow.
-   If the mint's new accounts are born frozen (Default Account State = Frozen), the token's freeze authority thaws the Gateway's escrow once, after `useMint` and before the first issue, and thaws the issuer's own associated token account before it holds the token and before the approval.
+   If the mint's new accounts are born frozen (Default Account State = Frozen), the token's freeze authority thaws the Gateway's escrow once, after `useMint` and before the first issue.
 3. Read `escrow()` and `signer()` from the Gateway.
-4. Deploy the Controller on Ethereum (a plain deployment) with `bridge`, `romeNetwork`, `gateway`, `gatewayKey` (the Gateway's `signer()`), `escrowKey` (the Gateway's `escrow()`), `mintDecimals`, the name and symbol of your ERC-20, `tokenDecimals` and `open`.
-5. Read back `BRIDGE`, `ROME_NETWORK`, `GATEWAY`, `GATEWAY_KEY`, `ESCROW_KEY`, `MINT_DECIMALS`, `SCALE` and `TOKEN` from the Controller. A wrong value cannot be fixed later; the contract does not check `romeNetwork` (it is 31 on Rubicon).
-6. Call `setReceiver(controller)` once from the owner, and read back `receiver()`.
+4. Your wallet's associated token account for the mint must exist, hold the balance you intend to issue from, and be thawed (state byte 1). A balance in any other account cannot be locked. On a default-frozen mint, the freeze authority thaws it before it holds the token.
+5. Deploy the Controller on Ethereum (a plain deployment) with `bridge`, `romeNetwork`, `gateway`, `gatewayKey` (the Gateway's `signer()`), `escrowKey` (the Gateway's `escrow()`), `mintDecimals`, the name and symbol of your ERC-20, `tokenDecimals` and `open`.
+6. Read back, before `setReceiver`:
+   - on the Controller: `BRIDGE`, `ROME_NETWORK` (31 on Rubicon; the contract does not check it), `GATEWAY`, `GATEWAY_KEY`, `ESCROW_KEY`, `MINT_DECIMALS`, `SCALE` and `TOKEN`;
+   - on the ERC-20: `open()` (the transfer policy is fixed for good), `controller()`, `decimals()`, the name and the symbol;
+   - on the Gateway: `mint()`, `splProgram()`, `decimals()`, `issuerAta()` and the escrow address, which you also derive yourself.
+
+   Stop on any mismatch. A wrong value cannot be fixed later.
+7. Call `setReceiver(controller)` once from the owner, and read back `receiver()`.
+8. Approve the Gateway to take your token, once: an SPL `ApproveChecked` on your associated token account, with the delegate set to the Gateway's `signer()` and the amount set to the planned issuance.
+
+The how-to page covers the gas step, holder approval, the check before the first issue and the token rules.
 
 ## Tests
 

@@ -57,6 +57,17 @@ contract Create2DeployerTest {
         require(g.OWNER() != DEPLOYER && g.OWNER() != address(this), "the deployer and the account that sent the deploy hold no power");
     }
 
+    function test_OnlyTheNamedOwnerCanCallAnOwnerFunction() public {
+        _deploy(MINT, OWNER_KEY);
+        SolanaIssuanceGateway g = SolanaIssuanceGateway(_predicted(MINT, OWNER_KEY));
+        vm.prank(DEPLOYER);
+        vm.expectRevert(SolanaIssuanceGateway.NotOwner.selector);
+        g.setReceiver(address(0xC0DE));
+        vm.expectRevert(SolanaIssuanceGateway.NotOwner.selector); // the account that sent the deploy
+        g.setReceiver(address(0xC0DE));
+        require(g.receiver() == address(0), "nothing was set");
+    }
+
     function test_TheSameDeployAgainIsRefused() public {
         (bool ok,) = _deploy(MINT, OWNER_KEY);
         require(ok, "the first deploy passes");

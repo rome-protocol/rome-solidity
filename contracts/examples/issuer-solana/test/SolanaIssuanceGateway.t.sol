@@ -650,6 +650,10 @@ contract SolanaIssuanceGatewayTest {
         (bool ok,) = _ret(WALLET, 300, 1); // born frozen: owed 300
         _assert(ok && g.owed(WALLET) == 300, "owed");
         cpi.debit(g.escrow(), SINK, 450); // the delegate takes 450: the escrow holds 50
+        bytes32 w3 = keccak256("holder wallet 3");
+        cpi.setState(g.ata(w3), 2);
+        (ok,) = _ret(w3, 100, 4); // a frozen destination needs no funds: recorded owed, whatever the escrow holds
+        _assert(ok && g.processed(4) && g.owed(w3) == 100 && cpi.bal(g.escrow()) == 50, "a frozen-destination claim is recorded owed with a short escrow");
         cpi.setState(g.ata(W2), 1);
         bytes memory ret;
         (ok, ret) = _ret(W2, 100, 2); // must pay 100 from 50
@@ -658,7 +662,7 @@ contract SolanaIssuanceGatewayTest {
         _assert(ok && cpi.bal(g.ata(W2)) == 50 && cpi.bal(g.escrow()) == 0, "a later, smaller release is paid out of the escrow the owed wallet waits on");
         cpi.setState(g.ata(WALLET), 1);
         (ok, ret) = address(g).call(abi.encodeCall(g.withdrawOwed, (WALLET)));
-        _assert(!ok && g.owed(WALLET) == 300, "withdrawOwed reverts for funds and the debt stays");
+        _assert(!ok && keccak256(ret) == keccak256(abi.encodeWithSignature("Error(string)", "short source")) && g.owed(WALLET) == 300, "withdrawOwed reverts for funds and the debt stays");
         cpi.fund(g.escrow(), 400); // refill
         g.withdrawOwed(WALLET);
         (ok,) = _ret(W2, 100, 2);
@@ -671,5 +675,8 @@ contract SolanaIssuanceGatewayTest {
         vm.prank(owner);
         g.reissue(H1, 1_000_000, "", true);
         _assert(g.sent() == 1 && bridge.sends() == 1 && cpi.bal(g.escrow()) == 0 && cpi.acctState(g.escrow()) == 2, "a mint message went out with an empty frozen escrow");
+        _assert(bridge.networks(0) == ETH && bridge.tos(0) == CTRL, "sent to the Controller on Ethereum");
+        (uint8 op, uint64 amount, address holder, bytes memory ref, uint64 nonce) = abi.decode(bridge.datas(0), (uint8, uint64, address, bytes, uint64));
+        _assert(op == 6 && holder == H1 && amount == 1_000_000 && ref.length == 0 && nonce == 1, "the message is a thaw-and-mint of the amount to the holder, number 1");
     }
 }

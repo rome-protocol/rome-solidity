@@ -47,7 +47,7 @@ contract MirrorSequenceFuzz {
     // coverage counters (read by the scripted test and by the coverage run)
     uint256 internal nPaid; uint256 internal nOwed; uint256 internal nWaited; uint256 internal nWithdrawn; uint256 internal nWithdrawRefused;
 
-    function _build(bool scaled, bool born, bool thawEscrow) internal {
+    function _build(bool scaled, bool born, bool thawEscrow, bool thawIssuer) internal {
         address code = address(new MockRome());
         vm.etch(HELPER_PROGRAM, code.code);
         vm.etch(CPI_PROGRAM, code.code);
@@ -69,10 +69,10 @@ contract MirrorSequenceFuzz {
         for (uint256 i = 0; i < 3; i++) g.setApproved(_holder(i), true);
         vm.stopPrank();
         cpi.fund(g.issuerAta(), FUND);
-        if (thawEscrow) { // the one-time setup thaw by the freeze authority of the escrow and of the issuer's own account; otherwise the sequence has to find it
-            cpi.setState(g.escrow(), 1);
-            cpi.setState(g.issuerAta(), 1);
-        }
+        cpi.setState(g.issuerAta(), born ? 2 : 1); // the issuer's own account: born frozen on a default-frozen mint, like the escrow
+        // the one-time setup thaws by the freeze authority, each on its own; a thaw not done here is left for the sequence to find
+        if (thawEscrow) cpi.setState(g.escrow(), 1);
+        if (thawIssuer) cpi.setState(g.issuerAta(), 1);
     }
 
     function _holder(uint256 i) internal pure returns (address) {
@@ -224,8 +224,8 @@ contract MirrorSequenceFuzz {
         require(cpi.bal(g.issuerAta()) + esc + paidSum == FUND, "the issuer's funds are conserved across the three account kinds");
     }
 
-    function testFuzz_SupplyBoundHoldsAcrossIssueReturnClaimOwedWithdrawFreezePause(uint256 seed, uint8 n, bool scaled, bool born, bool thawEscrow) public {
-        _build(scaled, born, thawEscrow || seed % 2 == 0); // at least half the runs start thawed
+    function testFuzz_SupplyBoundHoldsAcrossIssueReturnClaimOwedWithdrawFreezePause(uint256 seed, uint8 n, bool scaled, bool born, bool thawEscrow, bool thawIssuer) public {
+        _build(scaled, born, thawEscrow || seed % 2 == 0, thawIssuer || seed % 2 == 0); // at least half the runs start with both thawed
         uint256 steps = 8 + (n % 56);
         for (uint256 i = 0; i < steps; i++) _step(uint256(keccak256(abi.encode(seed, i))));
         // drain: deliver what is pending, thaw everything, resume, then claim and withdraw everything: nothing is stuck and the bound still holds at the end
@@ -251,11 +251,14 @@ contract MirrorSequenceFuzz {
 
     /// A fixed walk that passes through every case: paid, owed (frozen account), owed (born frozen), withdrawOwed refused then paid, a claim that waits on a frozen escrow and on a paused mint, then passes; the bound is checked at each step.
     function test_Scripted_EveryCaseAndTheBoundAtEveryStep() public {
-        _build(true, true, false);
-        // the escrow is born frozen: an issue is refused until the setup thaw
+        _build(true, true, false, false);
+        // the escrow and the issuer's account are born frozen: an issue is refused until each is thawed
         _issue(0, 1_000_000, true); _syncDelivered(); _check();
         require(g.sent() == 0 && locked == 0, "the born-frozen escrow refuses the lock");
         cpi.setState(g.escrow(), 1);
+        _issue(0, 1_000_000, true); _syncDelivered(); _check();
+        require(g.sent() == 0 && locked == 0, "the born-frozen issuer account still refuses the lock");
+        cpi.setState(g.issuerAta(), 1);
         _issue(0, 1_000_000, true); _issue(1, 500_000, true); _issue(2, 1_000, false); _syncDelivered();
         _deliver(0); _deliver(1); _deliver(2); _check();
         require(t.totalSupply() == 1_501_000 * scale, "both issues minted");
@@ -294,7 +297,7 @@ contract MirrorSequenceFuzz {
     // ---- the mock's own balances ----
 
     function test_TheMockKeepsBalancesAndFailsOnAShortSource() public {
-        _build(false, false, false);
+        _build(false, false, false, false);
         bytes32 e = g.escrow();
         vm.prank(owner);
         (bool ok,) = address(g).call(abi.encodeCall(g.issue, (_holder(0), uint64(FUND + 1), bytes(""), true)));
