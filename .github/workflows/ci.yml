@@ -76,6 +76,11 @@ jobs:
       # (none carry a `.test.ts` suffix, so neither glob above matches them —
       # confirmed by listing the actual files, not by construction) — run
       # those manually per the guide when touching an on-chain path.
+      - name: Solidity tests (issuer examples)
+        # Hardhat runs every `*.t.sol` under contracts/ as a Solidity test; the
+        # only ones today are contracts/examples/issuer-solana/test/ (fuzz runs
+        # are set in hardhat.config.ts).
+        run: npx hardhat test solidity
 
   tx-origin-ban:
     # Strict gate per cardo-foundation section 9 + section 7 Task 14.

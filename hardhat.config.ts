@@ -31,7 +31,7 @@ const compilerSettings = {
   viaIR: true,
 };
 
-// The issuer examples compile for Shanghai, the target they were tested on;
+// The issuer examples (issuer and issuer-solana) compile for Shanghai, the target they were tested on;
 // every other file keeps the compiler's default target.
 const shanghai = {
   version: "0.8.28",
@@ -43,6 +43,16 @@ const solidityProfile = {
   overrides: {
     "contracts/examples/issuer/IssuanceGateway.sol": shanghai,
     "contracts/examples/issuer/SolanaController.sol": shanghai,
+    "contracts/examples/issuer-solana/SolanaIssuanceGateway.sol": shanghai,
+    "contracts/examples/issuer-solana/EthereumController.sol": shanghai,
+    "contracts/examples/issuer-solana/ControlledERC20.sol": shanghai,
+    "contracts/examples/issuer-solana/MirrorInterfaces.sol": shanghai,
+    "contracts/examples/issuer-solana/test/MirrorMocks.sol": shanghai,
+    "contracts/examples/issuer-solana/test/SolanaIssuanceGateway.t.sol": shanghai,
+    "contracts/examples/issuer-solana/test/EthereumController.t.sol": shanghai,
+    "contracts/examples/issuer-solana/test/EthereumControllerOrder.t.sol": shanghai,
+    "contracts/examples/issuer-solana/test/MirrorSequenceFuzz.t.sol": shanghai,
+    "contracts/examples/issuer-solana/test/Create2Deployer.t.sol": shanghai,
   },
 };
 
@@ -66,6 +76,12 @@ export default defineConfig({
     profiles: {
       default: solidityProfile,
       production: solidityProfile,
+    },
+  },
+  // The Solidity tests of the issuer-solana example run 1,000 fuzz runs each.
+  test: {
+    solidity: {
+      fuzz: { runs: 1000 },
     },
   },
   networks: {
