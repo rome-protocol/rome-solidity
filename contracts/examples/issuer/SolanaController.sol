@@ -34,6 +34,7 @@ import {
 /// `returnToEthereum` is the holder's way back: the caller is the Rome account of the holder's Solana wallet (`keccak256(key)[12..32]`), the controller burns from the holder's own token account as the
 /// permanent delegate (no Approve, no second transaction) and sends a zero-value message to the gateway. It refuses a zero recipient and the gateway itself. Pause blocks every transfer, mint and burn, so a pause also blocks the recovery burn and the return.
 /// The PDA pays account rent from lamports the owner credits with `fund`. Rent and sizes are read by the caller from Solana, never set here.
+/// Deploy it through the Rome CREATE2 deployer; the owner is a constructor argument because `msg.sender` in the constructor is the deployer.
 /// Unaudited example: adapt it to your token and review it before any real use.
 contract SolanaController {
     /// @dev The associated token account program and the system program: public Solana program ids.
@@ -75,6 +76,7 @@ contract SolanaController {
     error NotBridge();
     error NotOwner();
     error NotHolder();
+    error ZeroOwner();
     error WrongOrigin();
     error UnknownOp(uint8 op);
     error NoMint();
@@ -94,11 +96,12 @@ contract SolanaController {
     error CpiUnavailable();
     error CpiFailed(bytes reason);
 
-    constructor(address bridge, uint32 originNetwork, address originAddress, bytes32 tokenProgram, uint8 mintDecimals) {
+    constructor(address bridge, uint32 originNetwork, address originAddress, bytes32 tokenProgram, uint8 mintDecimals, address owner) {
+        if (owner == address(0)) revert ZeroOwner();
         BRIDGE = bridge;
         ORIGIN_NETWORK = originNetwork;
         ORIGIN_ADDRESS = originAddress;
-        OWNER = msg.sender;
+        OWNER = owner;
         TOKEN_PROGRAM = tokenProgram;
         MINT_DECIMALS = mintDecimals;
     }
