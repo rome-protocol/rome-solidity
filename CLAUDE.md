@@ -34,6 +34,9 @@ npx hardhat test nodejs \
   tests/cpi/UserPda.test.ts \
   tests/token2022/*.test.ts
 
+# Solidity tests (`*.t.sol` under contracts/; today the issuer-solana example's, 1,000 fuzz runs each, set in hardhat.config.ts):
+npx hardhat test solidity
+
 # ABI parity gate — required after compile. Fails the build if a
 # discovery interface drifts from its implementation (either direction).
 node scripts/check-abi-parity.js
@@ -57,7 +60,7 @@ Solidity `0.8.28`, `viaIR: true`, `runs: 200`. Two profiles (`default` + `produc
 
 `.github/workflows/ci.yml` — four jobs on ubuntu-latest, all Node 22:
 
-1. **`build-and-test`** (required, 15min timeout): `npm install` → `hardhat compile` → **`scripts/check-abi-parity.js`** → the unit + library test set above. Concurrency-scoped to `github.ref` — a new push cancels prior queued/running runs on the same branch (the "stuck-queued" failure mode from 2026-05-15).
+1. **`build-and-test`** (required, 15min timeout): `npm install` → `hardhat compile` → **`scripts/check-abi-parity.js`** → the unit + library test set above → `hardhat test solidity`. Concurrency-scoped to `github.ref` — a new push cancels prior queued/running runs on the same branch (the "stuck-queued" failure mode from 2026-05-15).
 2. **`tx-origin-ban`** (strict, 5min): `grep -rnE 'tx\.origin' --include='*.sol' contracts/` — fails if any non-comment line in `contracts/**/*.sol` references `tx.origin`. Comments referencing it for documentation stay allowed. Uses `grep` (not `git grep`) because BRE/ERE don't honor `\b`. Enforced per `cardo-foundation §9` — use `RomeEVMAccount.pda(msg.sender)` or an explicit `address user` instead.
 3. **`cu-recon-staleness`** (strict, 5min): every `CU_<OP>` constant must carry an adjacent `// recon YYYY-MM-DD` comment within 10 lines above, no older than 6 months. `rome-solidity` doesn't ship adapter CU tables today, so this passes green — the job is mirrored from `rome-showcase` so any future CU constant here is caught without a config change.
 4. **`slither`** (informational, `continue-on-error: true`, 20min): Slither static analysis, gated by `.slither.config.json` (`reentrancy-eth,reentrancy-events,incorrect-shift` excluded — the first two because Solana CPI precompiles are synchronous with the Solana runtime + `CpiAdapterBase` uses `ReentrancyGuard`; the third is a `convert.sol` endian-helper false positive). Ships a Hardhat-v3-to-v2 build-info merge shim (crytic-compile's hardhat handler still expects the v2 combined JSON — see crytic-compile#629).
@@ -152,6 +155,7 @@ The read-shortcut disambiguation matters when reasoning about iterative-VM compo
 | `interface.sol` or a precompile ABI | Full unit set + `node scripts/check-abi-parity.js` + `tests/token2022/mint-info.selectors.test.ts` + `tests/erc20spl/cached.selectors.test.ts` |
 | Bridge (`RomeBridgeWithdraw`, CCTP/Wormhole libs) | `tests/bridge/*.test.ts` + parity gate + `tests/bridge/RomeBridgeWithdraw.integration.ts` against a funded devnet chain |
 | Oracle (adapters, `PriceBook`, `BookFeedAdapter`) | `tests/oracle/*.test.ts` (unit) — the full suite exercises the pause fail-closed + rollback invariants |
+| Issuer examples (`contracts/examples/issuer*/`) | `npx hardhat test nodejs tests/examples/issuer.test.ts` (the Ethereum-issuer example) + `npx hardhat test solidity` (the issuer-solana example) |
 | CPI toolkit | `tests/cpi/*.test.ts` |
 | SPL_ERC20 wrappers | `tests/erc20spl/*.test.ts` (`.test.ts` unit + `.integration.ts` on a live chain for the cached ATA-materialization path) |
 | Token-2022 hooked wrapper | `tests/token2022/*.test.ts` + `scripts/token2022/smoke-hooked-wrapper-hadrian.ts` against Hadrian |
