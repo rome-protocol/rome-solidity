@@ -20,6 +20,7 @@ The deployer is at the same address on Hadrian and on Rubicon: `0x074de773b42d92
 
 1. Deploy the Gateway as above.
 2. Call `useMint(mint)` from the owner. It reads the token from Solana, refuses what the Gateway cannot carry, and creates the escrow.
+   If the mint's new accounts are born frozen (Default Account State = Frozen), the token's freeze authority thaws the Gateway's escrow once, after `useMint` and before the first issue, and thaws the issuer's own associated token account before it holds the token and before the approval.
 3. Read `escrow()` and `signer()` from the Gateway.
 4. Deploy the Controller on Ethereum (a plain deployment) with `bridge`, `romeNetwork`, `gateway`, `gatewayKey` (the Gateway's `signer()`), `escrowKey` (the Gateway's `escrow()`), `mintDecimals`, the name and symbol of your ERC-20, `tokenDecimals` and `open`.
 5. Read back `BRIDGE`, `ROME_NETWORK`, `GATEWAY`, `GATEWAY_KEY`, `ESCROW_KEY`, `MINT_DECIMALS`, `SCALE` and `TOKEN` from the Controller. A wrong value cannot be fixed later; the contract does not check `romeNetwork` (it is 31 on Rubicon).

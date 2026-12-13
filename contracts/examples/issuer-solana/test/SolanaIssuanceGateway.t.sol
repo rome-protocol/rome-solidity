@@ -566,7 +566,7 @@ contract SolanaIssuanceGatewayTest {
         _assert(g.owed(WALLET) == 0 && helper.transfers() == 1, "paid after the resume");
     }
 
-    // ---- fail-closed and failure paths the end review listed ----
+    // ---- fail-closed and failure paths ----
 
     function test_AFailingBridgeSendAfterTheLockRevertsTheWholeIssue() public {
         _ready();

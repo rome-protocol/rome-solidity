@@ -207,7 +207,7 @@ contract MirrorSequenceFuzz {
         _check();
     }
 
-    /// @dev The bound the whole mirror rests on, and the accounting behind it.
+    /// @dev The bound the whole design rests on, and the accounting behind it.
     function _check() internal view {
         uint256 esc = cpi.bal(g.escrow());
         uint256 supply = t.totalSupply();

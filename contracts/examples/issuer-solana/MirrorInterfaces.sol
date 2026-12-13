@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-// The calls the issuer mirror makes, with their selectors (checked against `../../interface.sol`).
+// The calls these contracts make, with their selectors (checked against `../../interface.sol`).
 // Helper 0xff..09 (legacy track): pda 0x8854a299, ata 0xfeb1c647, mint_info 0xe24bf5d4, create_ata 0x3de2251a, create_ata_for_key 0xd258a69d,
 //   transfer_spl(src,to,amount,mint) 0x766b362a (delegate), transfer_spl(to,amount,mint) 0xb6977879 (from the caller's own account). CPI 0xff..08: account_data_at 0x593762e8.
 
@@ -29,7 +29,7 @@ interface ISenderBridge {
     ) external payable;
 }
 
-/// @dev The mirror's additions to the lean Helper interface (create_ata, create_ata_for_key, ata and the own-account transfer_spl are IHelperLean's).
+/// @dev The additions to the lean Helper interface (create_ata, create_ata_for_key, ata and the own-account transfer_spl are IHelperLean's).
 interface IMirrorHelper is IHelperLean {
     function pda(address user) external view returns (bytes32);
     /// @dev ARMED facts: hookProgram and feeBps are zero when the extension is absent or inert; `extensions` has bit N set for Token-2022 extension type N.
